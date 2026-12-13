@@ -1,0 +1,43 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    env:
+      TARGETS: aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Add targets
+        run: rustup target add $TARGETS
+
+      - name: Test
+        run: cargo test
+
+      - name: Build
+        run: |
+          mkdir -p dist
+          for t in $TARGETS; do
+            cargo build --release --target "$t"
+            cp "target/$t/release/dsec" "dist/dsec-$t"
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dsec
+          path: dist/
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "dsec $GITHUB_REF_NAME" --generate-notes

@@ -1,0 +1,20 @@
+[package]
+name = "dsec"
+version = "0.1.0"
+edition = "2024"
+description = "Encrypt a file with a key derived from an SSH agent signature"
+license = "MIT"
+
+[dependencies]
+base64 = "0.22"
+chacha20poly1305 = "0.10"
+getrandom = "0.2"
+hkdf = "0.12"
+sha2 = "0.10"
+zeroize = "1"
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"
