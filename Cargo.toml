@@ -1,6 +1,6 @@
 [package]
 name = "dsec"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Encrypt a file with a key derived from an SSH agent signature"
 license = "MIT"

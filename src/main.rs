@@ -85,11 +85,16 @@ impl Agent {
 
     fn connect(path: impl AsRef<std::path::Path>) -> Result<Agent> {
         let path = path.as_ref();
-        UnixStream::connect(path)
-            .map(Agent)
-            .map_err(|e| format!("connect to SSH agent {}: {e}", path.display()))
+        let stream = UnixStream::connect(path).map_err(|e| format!("connect to SSH agent {}: {e}", path.display()))?;
+        // Leave time to approve a 1Password prompt, but do not hang when the agent
+        // behind the socket is unavailable (for example a bridge to Windows).
+        stream.set_read_timeout(Some(AGENT_TIMEOUT)).map_err(|e| format!("set agent timeout: {e}"))?;
+        stream.set_write_timeout(Some(AGENT_TIMEOUT)).map_err(|e| format!("set agent timeout: {e}"))?;
+        Ok(Agent(stream))
     }
 }
+
+const AGENT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 const SSH_AGENT_FAILURE: u8 = 5;
 const SSH_AGENTC_SIGN_REQUEST: u8 = 13;
@@ -103,7 +108,13 @@ impl Signer for Agent {
         body.extend(0u32.to_be_bytes()); // flags
         let mut msg = (body.len() as u32).to_be_bytes().to_vec();
         msg.extend(body);
-        let io_err = |e: io::Error| format!("talk to SSH agent: {e}");
+        let io_err = |e: io::Error| match e.kind() {
+            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => {
+                format!("SSH agent did not answer within {}s", AGENT_TIMEOUT.as_secs())
+            }
+            io::ErrorKind::UnexpectedEof => "SSH agent closed the connection without answering".into(),
+            _ => format!("talk to SSH agent: {e}"),
+        };
         self.0.write_all(&msg).map_err(io_err)?;
         let mut len = [0u8; 4];
         self.0.read_exact(&mut len).map_err(io_err)?;
